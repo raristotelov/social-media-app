@@ -1,4 +1,4 @@
-# Social Media App Design System
+# ShareSnap Design System
 
 How the Figma file is organised and the layout rules behind it. Tokens live in **[style-guide.md](./style-guide.md)**.
 

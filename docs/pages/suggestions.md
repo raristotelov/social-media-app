@@ -7,7 +7,7 @@ Ticket #14. Suggestions of people to follow on the feed (`/user-feed`). Tokens: 
 ## Scope
 
 - No "See all" and no people-discovery screen.
-- Also in #14: the app name comes from one client constant, `APP_NAME` (`client/src/constants/app.js`, "SocialMediaApp" for now). Files that can't import it (`index.html`, `manifest.json`) carry the name by hand.
+- Also in #14: the app name comes from one client constant, `APP_NAME` (`client/src/constants/app.js`, "ShareSnap" since #62). Files that can't import it (`index.html`, `manifest.json`) carry the name by hand.
 
 ## Where suggestions appear
 
