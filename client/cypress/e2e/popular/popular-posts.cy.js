@@ -339,7 +339,7 @@ describe('popular posts', () => {
 					expect(Math.abs(first.height - (first.width * 4) / 3)).to.be.lessThan(1);
 				});
 
-				cy.get('.profile-post img').first().should('have.css', 'object-fit', 'contain');
+				cy.get('.profile-post').first().find('img').should('have.css', 'object-fit', 'cover');
 
 				cy.document().then((doc) => {
 					expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);

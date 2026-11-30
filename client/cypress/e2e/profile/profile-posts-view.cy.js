@@ -176,7 +176,7 @@ describe('profile posts view', () => {
 					expect(height, 'tap area height').to.equal(32);
 				});
 
-		it('shows grid tiles 3:4 with the whole photo contained', () => {
+		it('shows grid tiles 3:4 with the photo cropped to fill the tile', () => {
 			cy.visit(gridPath());
 
 			cy.get('.profile-post').should('have.length', 3);
@@ -190,7 +190,7 @@ describe('profile posts view', () => {
 			});
 
 			cy.get('.profile-post img').each(($image) => {
-				cy.wrap($image).should('have.css', 'object-fit', 'contain');
+				cy.wrap($image).should('have.css', 'object-fit', 'cover');
 			});
 		});
 
@@ -204,26 +204,20 @@ describe('profile posts view', () => {
 			});
 		});
 
-		it('fills the empty bars of the tile and the feed image with the surface colour in light mode', () => {
+		it('fills the empty bars of the feed image with the surface colour in light mode', () => {
 			setThemeViaApi(gridAuthorSession, 'light');
-			visitAsUser(gridPath(), gridAuthorSession);
+			visitAsUser(`${gridPath()}/posts`, gridAuthorSession);
 
 			cy.get('html').should('have.attr', 'data-theme', 'light');
-			cy.get('.profile-post img').first().should('have.css', 'background-color', 'rgb(255, 255, 255)');
-
-			cy.visit(`${gridPath()}/posts`);
 
 			cy.get('.user-post-image img').first().should('have.css', 'background-color', 'rgb(255, 255, 255)');
 		});
 
-		it('fills the empty bars of the tile and the feed image with the surface colour in dark mode', () => {
+		it('fills the empty bars of the feed image with the surface colour in dark mode', () => {
 			setThemeViaApi(gridAuthorSession, 'dark');
-			visitAsUser(gridPath(), gridAuthorSession);
+			visitAsUser(`${gridPath()}/posts`, gridAuthorSession);
 
 			cy.get('html').should('have.attr', 'data-theme', 'dark');
-			cy.get('.profile-post img').first().should('have.css', 'background-color', 'rgb(22, 22, 22)');
-
-			cy.visit(`${gridPath()}/posts`);
 
 			cy.get('.user-post-image img').first().should('have.css', 'background-color', 'rgb(22, 22, 22)');
 

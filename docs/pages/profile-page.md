@@ -35,7 +35,7 @@ Route `/user/:userId` (`client/src/Router.jsx`). Tokens: [style-guide.md](../sty
 
 ## Post grid — Built
 
-- 3:4 portrait tiles. The whole photo always shows, never cropped: a photo of another shape is centred, with `background/surface` bars filling the rest. (#54)
+- 3:4 portrait tiles. The photo fills the tile, cropped around its centre; no bars. The file is never cropped: the opened post shows the whole photo. (#62)
 - Desktop: 900 column, 292 tiles, 12 gap. Tablet: 720 column, 232 tiles, 12 gap. Mobile: full-bleed, 3 columns, 2px gaps.
 - Clicking a tile opens the profile posts view — see [feed-page.md](./feed-page.md).
 - Hover shows the tile's like and comment counts, as on the Popular page (`Explore Tile`, `State=Hover`; Post Actions frames). Pointer devices only — no hover on touch. — Built (#28)

@@ -1,1 +1,1 @@
-export const APP_NAME = 'SocialMediaApp';
+export const APP_NAME = 'ShareSnap';
