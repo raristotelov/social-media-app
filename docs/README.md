@@ -30,3 +30,7 @@ Index of every doc. Board: "Social Media App Board", GitHub project number 2.
 - [demo-content/overview.md](demo-content/overview.md) — decisions, accounts, photo sources and research.
 - [demo-content/seed.md](demo-content/seed.md) — the three seed scripts, step by step.
 - [demo-content/activity-job.md](demo-content/activity-job.md) — the hourly activity job: when it runs, what each run does, the numbers.
+
+## Decisions
+
+- [decisions/portfolio-mockups.md](decisions/portfolio-mockups.md) — mockup tools for portfolio images compared.

@@ -4,6 +4,8 @@ import { Link, useLocation } from 'react-router';
 import LoggedInUserContext from '../../contexts/LoggedInUserContext';
 import NotFoundContext from '../../contexts/NotFoundContext';
 import NotificationsContext from '../../contexts/NotificationsContext';
+import { TABLET_AND_UP_MEDIA_QUERY } from '../../constants/layout';
+import useMediaQuery from '../../hooks/useMediaQuery';
 import useUserSearch from '../../hooks/useUserSearch';
 
 import Logo from '../Logo/Logo';
@@ -43,23 +45,77 @@ const MobileTopBar = ({ logoutHandler }) => {
 	const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
 	const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 	const [isSearching, setIsSearching] = useState(false);
+	const [searchOpenedOnPathname, setSearchOpenedOnPathname] = useState(null);
+	const isTabletAndUp = useMediaQuery(TABLET_AND_UP_MEDIA_QUERY);
 
 	const searchFieldRef = useRef(null);
+	const searchLayerRef = useRef(null);
 	const menuTriggerRef = useRef(null);
 
 	useEffect(() => {
-		if (isSearching) {
-			searchFieldRef.current?.focus();
+		if (!isSearching) {
+			return undefined;
 		}
+
+		searchFieldRef.current?.focus();
+
+		const bodyStyle = document.body.style;
+		const pageScrollTop = window.scrollY;
+		const previousBodyStyle = { position: bodyStyle.position, top: bodyStyle.top, width: bodyStyle.width };
+
+		bodyStyle.position = 'fixed';
+		bodyStyle.top = `-${pageScrollTop}px`;
+		bodyStyle.width = '100%';
+
+		const visualViewport = window.visualViewport;
+
+		const fitSearchLayerToVisibleArea = () => {
+			const layoutHeight = document.documentElement.clientHeight;
+			const hiddenBelowVisibleArea = Math.max(0, layoutHeight - visualViewport.offsetTop - visualViewport.height);
+
+			if (!searchLayerRef.current) {
+				return;
+			}
+
+			searchLayerRef.current.style.setProperty('--visible-area-top', `${visualViewport.offsetTop}px`);
+			searchLayerRef.current.style.setProperty('--hidden-below-visible-area', `${hiddenBelowVisibleArea}px`);
+			searchLayerRef.current.dataset.keyboardOpen = String(visualViewport.height < layoutHeight);
+		};
+
+		if (visualViewport) {
+			fitSearchLayerToVisibleArea();
+			visualViewport.addEventListener('resize', fitSearchLayerToVisibleArea);
+			visualViewport.addEventListener('scroll', fitSearchLayerToVisibleArea);
+		}
+
+		return () => {
+			Object.assign(bodyStyle, previousBodyStyle);
+			window.scrollTo(0, pageScrollTop);
+
+			if (visualViewport) {
+				visualViewport.removeEventListener('resize', fitSearchLayerToVisibleArea);
+				visualViewport.removeEventListener('scroll', fitSearchLayerToVisibleArea);
+			}
+		};
 	}, [isSearching]);
+
 	const { searchWord, setSearchWord, results, isLoading, clearSearch } = useUserSearch();
 
 	const trailingAction = isNotFound ? 'search' : getTrailingAction(pathname, loggedInUser);
+
+	const openSearch = () => {
+		setSearchOpenedOnPathname(pathname);
+		setIsSearching(true);
+	};
 
 	const closeSearch = () => {
 		setIsSearching(false);
 		clearSearch();
 	};
+
+	if (isSearching && (isTabletAndUp || pathname !== searchOpenedOnPathname)) {
+		closeSearch();
+	}
 
 	if (!isNotFound && POSTS_VIEW_PATH_PATTERN.test(pathname)) {
 		return null;
@@ -68,7 +124,7 @@ const MobileTopBar = ({ logoutHandler }) => {
 	if (isSearching) {
 		return (
 			<div className='mobile-top-bar-slot'>
-				<div className='mobile-top-bar mobile-top-bar-searching'>
+				<div className='mobile-top-bar mobile-top-bar-searching' ref={searchLayerRef}>
 					<div className='mobile-top-bar-row'>
 						<input
 							type='text'
@@ -99,7 +155,7 @@ const MobileTopBar = ({ logoutHandler }) => {
 					</Link>
 
 					{trailingAction === 'search' ? (
-						<button type='button' className='mobile-top-bar-action' aria-label='Search' onClick={() => setIsSearching(true)}>
+						<button type='button' className='mobile-top-bar-action' aria-label='Search' onClick={openSearch}>
 							<SearchIcon iconColorProp='currentColor' />
 						</button>
 					) : null}

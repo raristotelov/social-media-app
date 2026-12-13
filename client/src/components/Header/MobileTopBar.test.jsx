@@ -1,11 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { Link, MemoryRouter } from 'react-router';
 
 import LoggedInUserContext from '../../contexts/LoggedInUserContext';
 import NotFoundContext from '../../contexts/NotFoundContext';
 import ToastContext from '../../contexts/ToastContext';
 import { dragDown, fireTransitionEnd, installBottomSheetEnvironment, restoreBottomSheetEnvironment } from '../../testUtils/bottomSheet';
+
+import { getUsersProfileData } from '../../services/userService';
 
 import MobileTopBar from './MobileTopBar';
 
@@ -97,6 +99,484 @@ describe('MobileTopBar', () => {
 			renderTopBarAt('/user/user1');
 
 			expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument();
+		});
+	});
+
+	describe('while mobile search is open', () => {
+		const createVisualViewport = ({ height = 500, offsetTop = 0 } = {}) => {
+			const target = new EventTarget();
+
+			return {
+				height,
+				offsetTop,
+				addEventListener: vi.fn((...args) => target.addEventListener(...args)),
+				removeEventListener: vi.fn((...args) => target.removeEventListener(...args)),
+				dispatch: (type) => target.dispatchEvent(new Event(type)),
+			};
+		};
+
+		const setVisualViewport = (value) => {
+			Object.defineProperty(window, 'visualViewport', { configurable: true, writable: true, value });
+		};
+
+		const installMatchMedia = (initialMatches) => {
+			const listeners = new Set();
+			const mediaQueryList = {
+				matches: initialMatches,
+				addEventListener: vi.fn((type, listener) => listeners.add(listener)),
+				removeEventListener: vi.fn((type, listener) => listeners.delete(listener)),
+			};
+
+			window.matchMedia = vi.fn().mockReturnValue(mediaQueryList);
+
+			return {
+				setMatches: (matches) => {
+					mediaQueryList.matches = matches;
+					act(() => listeners.forEach((listener) => listener()));
+				},
+			};
+		};
+
+		const setPageScrollTop = (value) => {
+			Object.defineProperty(window, 'scrollY', { configurable: true, writable: true, value });
+		};
+
+		const setLayoutHeight = (value) => {
+			Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value });
+		};
+
+		const renderTopBarWithLinks = (path) =>
+			render(
+				<LoggedInUserContext.Provider value={{ loggedInUser }}>
+					<NotFoundContext.Provider value={{ isNotFound: false, setIsNotFound: vi.fn() }}>
+						<MemoryRouter initialEntries={[path]}>
+							<MobileTopBar logoutHandler={vi.fn()} />
+
+							<Link to='/log-in'>Go to log in</Link>
+
+							<Link to='/popular-posts/posts'>Go to posts view</Link>
+						</MemoryRouter>
+					</NotFoundContext.Provider>
+				</LoggedInUserContext.Provider>,
+			);
+
+		const openSearch = async () => {
+			const rendered = renderTopBarAt('/user-feed');
+
+			await user.click(screen.getByRole('button', { name: 'Search' }));
+
+			return { ...rendered, searchLayer: rendered.container.querySelector('.mobile-top-bar-searching') };
+		};
+
+		const originalMatchMedia = window.matchMedia;
+		const originalScrollTo = window.scrollTo;
+		const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
+
+		beforeEach(() => {
+			window.scrollTo = vi.fn();
+			setPageScrollTop(120);
+			setLayoutHeight(800);
+		});
+
+		afterEach(() => {
+			document.body.removeAttribute('style');
+			delete window.visualViewport;
+			delete document.documentElement.clientHeight;
+			window.matchMedia = originalMatchMedia;
+			window.scrollTo = originalScrollTo;
+			Object.defineProperty(window, 'scrollY', originalScrollY);
+		});
+
+		describe('page scroll lock', () => {
+			const presetBodyStyle = () => {
+				document.body.style.position = 'relative';
+				document.body.style.top = '5px';
+				document.body.style.width = '50%';
+			};
+
+			const expectPresetBodyStyle = () => {
+				expect(document.body.style.position).toBe('relative');
+				expect(document.body.style.top).toBe('5px');
+				expect(document.body.style.width).toBe('50%');
+			};
+
+			it('pins the body in place at the current scroll position', async () => {
+				await openSearch();
+
+				expect(document.body.style.position).toBe('fixed');
+				expect(document.body.style.top).toBe('-120px');
+				expect(document.body.style.width).toBe('100%');
+			});
+
+			it('does not touch the page root overflow', async () => {
+				await openSearch();
+
+				expect(document.documentElement.style.overflow).toBe('');
+			});
+
+			it('does not lock the page before search is opened', () => {
+				renderTopBarAt('/user-feed');
+
+				expect(document.body.style.position).toBe('');
+			});
+
+			it('does not scroll the window before search is opened', () => {
+				renderTopBarAt('/user-feed');
+
+				expect(window.scrollTo).not.toHaveBeenCalled();
+			});
+
+			it('puts the previous inline body styles back when Cancel is pressed', async () => {
+				presetBodyStyle();
+				await openSearch();
+
+				await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+				expectPresetBodyStyle();
+			});
+
+			it('leaves the body inline styles unset again when there were none before', async () => {
+				await openSearch();
+
+				await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+				expect(document.body.style.position).toBe('');
+				expect(document.body.style.top).toBe('');
+				expect(document.body.style.width).toBe('');
+			});
+
+			it('puts the previous inline body styles back when unmounted while searching', async () => {
+				presetBodyStyle();
+				const { unmount } = await openSearch();
+
+				unmount();
+
+				expectPresetBodyStyle();
+			});
+
+			it('scrolls the window back to the saved position when Cancel is pressed', async () => {
+				await openSearch();
+
+				await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+				expect(window.scrollTo).toHaveBeenCalledWith(0, 120);
+			});
+
+			it('scrolls the window back to the saved position when unmounted while searching', async () => {
+				const { unmount } = await openSearch();
+
+				unmount();
+
+				expect(window.scrollTo).toHaveBeenCalledWith(0, 120);
+			});
+
+			it('saves the scroll position at the moment search opens, not at render time', async () => {
+				renderTopBarAt('/user-feed');
+				setPageScrollTop(340);
+
+				await user.click(screen.getByRole('button', { name: 'Search' }));
+				await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+				expect(window.scrollTo).toHaveBeenCalledWith(0, 340);
+			});
+
+			it('pins the body again when search is reopened', async () => {
+				await openSearch();
+				await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+				await user.click(screen.getByRole('button', { name: 'Search' }));
+
+				expect(document.body.style.position).toBe('fixed');
+			});
+		});
+
+		describe('field focus', () => {
+			it('focuses the search field when it opens', async () => {
+				await openSearch();
+
+				expect(screen.getByPlaceholderText('Search')).toHaveFocus();
+			});
+		});
+
+		describe('with a visual viewport', () => {
+			it('sets the visible area top on the search layer', async () => {
+				setVisualViewport(createVisualViewport({ height: 480, offsetTop: 36 }));
+
+				const { searchLayer } = await openSearch();
+
+				expect(searchLayer.style.getPropertyValue('--visible-area-top')).toBe('36px');
+			});
+
+			it('sets how much of the layout is hidden below the visible area', async () => {
+				setVisualViewport(createVisualViewport({ height: 480, offsetTop: 36 }));
+
+				const { searchLayer } = await openSearch();
+
+				expect(searchLayer.style.getPropertyValue('--hidden-below-visible-area')).toBe('284px');
+			});
+
+			it('no longer sets a visible area height variable', async () => {
+				setVisualViewport(createVisualViewport({ height: 480, offsetTop: 36 }));
+
+				const { searchLayer } = await openSearch();
+
+				expect(searchLayer.style.getPropertyValue('--visible-area-height')).toBe('');
+			});
+
+			it('never reports a negative hidden-below value', async () => {
+				setVisualViewport(createVisualViewport({ height: 900, offsetTop: 0 }));
+
+				const { searchLayer } = await openSearch();
+
+				expect(searchLayer.style.getPropertyValue('--hidden-below-visible-area')).toBe('0px');
+			});
+
+			it('marks the keyboard as open when the visible area is shorter than the layout', async () => {
+				setVisualViewport(createVisualViewport({ height: 480 }));
+
+				const { searchLayer } = await openSearch();
+
+				expect(searchLayer).toHaveAttribute('data-keyboard-open', 'true');
+			});
+
+			it('marks the keyboard as closed when the visible area is as tall as the layout', async () => {
+				setVisualViewport(createVisualViewport({ height: 800 }));
+
+				const { searchLayer } = await openSearch();
+
+				expect(searchLayer).toHaveAttribute('data-keyboard-open', 'false');
+			});
+
+			it('listens for resize and scroll while search is open', async () => {
+				const visualViewport = createVisualViewport();
+				setVisualViewport(visualViewport);
+
+				await openSearch();
+
+				expect(visualViewport.addEventListener).toHaveBeenCalledWith('resize', expect.any(Function));
+				expect(visualViewport.addEventListener).toHaveBeenCalledWith('scroll', expect.any(Function));
+			});
+
+			it('does not listen before search is opened', () => {
+				const visualViewport = createVisualViewport();
+				setVisualViewport(visualViewport);
+
+				renderTopBarAt('/user-feed');
+
+				expect(visualViewport.addEventListener).not.toHaveBeenCalled();
+			});
+
+			it('follows the visible area when the keyboard opens', async () => {
+				const visualViewport = createVisualViewport({ height: 800 });
+				setVisualViewport(visualViewport);
+				const { searchLayer } = await openSearch();
+
+				visualViewport.height = 320;
+				act(() => visualViewport.dispatch('resize'));
+
+				expect(searchLayer.style.getPropertyValue('--hidden-below-visible-area')).toBe('480px');
+				expect(searchLayer).toHaveAttribute('data-keyboard-open', 'true');
+			});
+
+			it('follows the visible area when the keyboard closes', async () => {
+				const visualViewport = createVisualViewport({ height: 320 });
+				setVisualViewport(visualViewport);
+				const { searchLayer } = await openSearch();
+
+				visualViewport.height = 800;
+				act(() => visualViewport.dispatch('resize'));
+
+				expect(searchLayer.style.getPropertyValue('--hidden-below-visible-area')).toBe('0px');
+				expect(searchLayer).toHaveAttribute('data-keyboard-open', 'false');
+			});
+
+			it('follows the visible area when the browser bar moves the viewport', async () => {
+				const visualViewport = createVisualViewport({ offsetTop: 0 });
+				setVisualViewport(visualViewport);
+				const { searchLayer } = await openSearch();
+
+				visualViewport.offsetTop = 64;
+				act(() => visualViewport.dispatch('scroll'));
+
+				expect(searchLayer.style.getPropertyValue('--visible-area-top')).toBe('64px');
+				expect(searchLayer.style.getPropertyValue('--hidden-below-visible-area')).toBe('236px');
+			});
+
+			it('removes the same listeners it added when Cancel is pressed', async () => {
+				const visualViewport = createVisualViewport();
+				setVisualViewport(visualViewport);
+				await openSearch();
+
+				await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+				const [, addedResizeListener] = visualViewport.addEventListener.mock.calls.find(([type]) => type === 'resize');
+				const [, addedScrollListener] = visualViewport.addEventListener.mock.calls.find(([type]) => type === 'scroll');
+
+				expect(visualViewport.removeEventListener).toHaveBeenCalledWith('resize', addedResizeListener);
+				expect(visualViewport.removeEventListener).toHaveBeenCalledWith('scroll', addedScrollListener);
+			});
+
+			it('removes the listeners when unmounted while searching', async () => {
+				const visualViewport = createVisualViewport();
+				setVisualViewport(visualViewport);
+				const { unmount } = await openSearch();
+
+				unmount();
+
+				expect(visualViewport.removeEventListener).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		describe('without a visual viewport', () => {
+			beforeEach(() => {
+				setVisualViewport(undefined);
+			});
+
+			it('still opens the search field and pins the body', async () => {
+				await openSearch();
+
+				expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
+				expect(document.body.style.position).toBe('fixed');
+			});
+
+			it('sets no visible area variables or keyboard flag', async () => {
+				const { searchLayer } = await openSearch();
+
+				expect(searchLayer.style.getPropertyValue('--visible-area-top')).toBe('');
+				expect(searchLayer.style.getPropertyValue('--hidden-below-visible-area')).toBe('');
+				expect(searchLayer).not.toHaveAttribute('data-keyboard-open');
+			});
+
+			it('closes with Cancel and restores the page', async () => {
+				await openSearch();
+
+				await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+				expect(screen.queryByPlaceholderText('Search')).not.toBeInTheDocument();
+				expect(document.body.style.position).toBe('');
+				expect(window.scrollTo).toHaveBeenCalledWith(0, 120);
+			});
+
+			it('unmounts while searching without throwing', async () => {
+				const { unmount } = await openSearch();
+
+				expect(() => unmount()).not.toThrow();
+			});
+		});
+
+		describe('when the viewport grows to tablet width', () => {
+			it('stays open while the tablet media query does not match', async () => {
+				installMatchMedia(false);
+
+				await openSearch();
+
+				expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
+			});
+
+			it('asks about the min-width 600px media query', async () => {
+				installMatchMedia(false);
+
+				await openSearch();
+
+				expect(window.matchMedia).toHaveBeenCalledWith('(min-width: 600px)');
+			});
+
+			it('closes when the media query starts matching', async () => {
+				const mediaQuery = installMatchMedia(false);
+				await openSearch();
+
+				mediaQuery.setMatches(true);
+
+				expect(screen.queryByPlaceholderText('Search')).not.toBeInTheDocument();
+			});
+
+			it('releases the body lock when the media query starts matching', async () => {
+				const mediaQuery = installMatchMedia(false);
+				await openSearch();
+
+				mediaQuery.setMatches(true);
+
+				expect(document.body.style.position).toBe('');
+				expect(document.body.style.top).toBe('');
+				expect(document.body.style.width).toBe('');
+			});
+
+			it('scrolls back to the saved position when the media query starts matching', async () => {
+				const mediaQuery = installMatchMedia(false);
+				await openSearch();
+
+				mediaQuery.setMatches(true);
+
+				expect(window.scrollTo).toHaveBeenCalledWith(0, 120);
+			});
+
+			it('clears the typed search word when it closes', async () => {
+				getUsersProfileData.mockResolvedValue([]);
+				const mediaQuery = installMatchMedia(false);
+				await openSearch();
+				await user.type(screen.getByPlaceholderText('Search'), 'jo');
+
+				mediaQuery.setMatches(true);
+				mediaQuery.setMatches(false);
+				await user.click(screen.getByRole('button', { name: 'Search' }));
+
+				expect(screen.getByPlaceholderText('Search')).toHaveValue('');
+			});
+		});
+
+		describe('when the route changes while searching', () => {
+			const startSearchingOnFeed = async () => {
+				const rendered = renderTopBarWithLinks('/user-feed');
+
+				await user.click(screen.getByRole('button', { name: 'Search' }));
+
+				return rendered;
+			};
+
+			it('stays open while the route does not change', async () => {
+				await startSearchingOnFeed();
+
+				expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
+			});
+
+			it('closes when navigating to another page that has a top bar', async () => {
+				await startSearchingOnFeed();
+
+				await user.click(screen.getByRole('link', { name: 'Go to log in' }));
+
+				expect(screen.queryByPlaceholderText('Search')).not.toBeInTheDocument();
+				expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
+			});
+
+			it('releases the body lock when navigating to another page that has a top bar', async () => {
+				await startSearchingOnFeed();
+
+				await user.click(screen.getByRole('link', { name: 'Go to log in' }));
+
+				expect(document.body.style.position).toBe('');
+				expect(window.scrollTo).toHaveBeenCalledWith(0, 120);
+			});
+
+			it('releases the body lock when navigating to a posts view where the bar renders nothing', async () => {
+				const { container } = await startSearchingOnFeed();
+
+				await user.click(screen.getByRole('link', { name: 'Go to posts view' }));
+
+				expect(container.querySelector('.mobile-top-bar-slot')).not.toBeInTheDocument();
+				expect(document.body.style.position).toBe('');
+				expect(document.body.style.top).toBe('');
+				expect(document.body.style.width).toBe('');
+				expect(window.scrollTo).toHaveBeenCalledWith(0, 120);
+			});
+
+			it('stays open when search is opened on the new route', async () => {
+				renderTopBarWithLinks('/user-feed');
+				await user.click(screen.getByRole('link', { name: 'Go to log in' }));
+
+				await user.click(screen.getByRole('button', { name: 'Search' }));
+
+				expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
+			});
 		});
 	});
 
