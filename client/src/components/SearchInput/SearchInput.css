@@ -22,7 +22,7 @@
 
 	border: none;
 	background-color: var(--background-surface);
-	font-size: 14px;
+	font-size: 16px;
 	font-family: 'Mada';
 	color: var(--text-primary);
 }
