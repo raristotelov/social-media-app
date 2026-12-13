@@ -1,8 +1,10 @@
 name: Demo activity
 
 on:
-  schedule:
-    - cron: '17 * * * *'
+  # The server runs this job itself while it is on the paid always-on Render instance.
+  # If we stop paying for Render, uncomment the schedule to go back to the free hourly trigger.
+  # schedule:
+  #   - cron: '17 * * * *'
   workflow_dispatch:
 
 jobs:
