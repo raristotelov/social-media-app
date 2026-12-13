@@ -4,16 +4,18 @@ What keeps the demo looking live after the seed ([seed.md](seed.md)): when it ru
 
 ## When it runs
 
-- **GitHub Actions**, `.github/workflows/demo-activity.yml`:
-  - Every hour at :17 UTC (`17 * * * *`), plus a manual "Run workflow" button.
+- **In the server** (`startDemoActivityJob`, `server/src/jobs/demoActivityJob.js`): a run as soon as the database connects, then one every 15 minutes (`DEMO_ACTIVITY_JOB_INTERVAL_MS`). The API is on an always-on Render instance ($7/month, #56), so this timer never stops; a deploy or restart catches up on missed hours.
+  - Every 15 minutes rather than hourly so each hour is processed within 15 minutes of ending and due scheduled events land close to their time. A run with no finished hour only applies due events.
+- **Manual**: GitHub Actions, `.github/workflows/demo-activity.yml`, "Run workflow" button only. The hourly `schedule` (`17 * * * *`) is commented out since #56 (GitHub ran only 2 of 14 expected runs); uncomment it if the API goes back to Render's free instance.
   - Sends `POST <DEMO_ACTIVITY_URL>/internal/demo-activity` with `Authorization: Bearer <DEMO_ACTIVITY_TOKEN>` (both repository secrets).
-  - Retries up to 6 times, 20 seconds apart, each attempt allowed 90 seconds, so it rides out Render's wake-up of about a minute. The workflow gives up after 10 minutes.
-  - GitHub may run it late or drop it when busy, and disables it after 60 days with no activity in the repo.
-- **Server start-up:** `server.js` starts a run as soon as the database connects, so every wake or deploy catches up on missed hours.
+  - Retries up to 6 times, 20 seconds apart, each attempt allowed 90 seconds. The workflow gives up after 10 minutes.
 - **Endpoint** (`POST /internal/demo-activity`):
   - 404 when the server has no `DEMO_ACTIVITY_TOKEN`; 401 when the header is missing or wrong (constant-time comparison).
   - Otherwise starts a run in the background and answers 202 straight away.
-- **One run at a time** per server process; a trigger during a run is ignored. A failed run is logged (`Could not run demo activity`) and picked up by the next trigger.
+- **One run at a time**, across server instances (a deploy briefly runs the old and new one together):
+  - Within a process, a trigger during a run is ignored.
+  - Across processes, a run first claims a lock document in `demoactivitylocks` (`server/src/demo/demoActivityLock.js`) with a 60-minute lease (`DEMO_ACTIVITY_LOCK_LEASE_MS`) and releases it when done. If another instance holds it, the run is skipped. The lease frees the lock if an instance dies mid-run.
+- **After a failed run** (logged as `Could not run demo activity`), the 15-minute timer waits an hour (`DEMO_ACTIVITY_RETRY_DELAY_MS`) before trying again. A failed hour keeps what it already created and is re-run with fresh rolls, so retrying every 15 minutes would multiply the extra posts. The start-up run and the manual trigger don't wait.
 
 ## What a run does
 
@@ -133,6 +135,7 @@ After processing the hours, for every account:
 ## State in MongoDB
 
 - `demoactivityruns` — one document: `lastCompletedHour`, and the current UTC day's follow count (`followDay`, `followCount`).
+- `demoactivitylocks` — one document (`_id: 'demo-activity'`): `lockedUntil`, the end of the current run's lease; a past date when no run holds it.
 - `demoaccountstates` — one per demo account: user id, username, tier, creator folder, own photos, queue, posted photos (post id, photo, caption, permanent) and previous captions of photos waiting to be re-posted.
 - `demoscheduledevents` — pending likes, comments and comment likes, each with the time it's due.
 

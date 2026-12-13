@@ -32,8 +32,10 @@ How it works in detail: [seed.md](seed.md) (the three seed scripts) and [activit
 
 ## Scheduling
 
-- An hourly GitHub Actions workflow (free in this public repo) calls a token-protected endpoint on the server, which runs the activity job. The job, its state and all secrets live on the server; GitHub holds only the token.
-- The server also catches up on missed hours when it starts, so a dropped or disabled workflow doesn't leave gaps.
+- The server runs the activity job itself: at start-up, then every 15 minutes. This relies on the API being on Render's paid always-on instance ($7/month, #56).
+- The server catches up on missed hours when it starts, so a restart or deploy doesn't leave gaps.
+- A GitHub Actions workflow can still trigger a run by hand ("Run workflow"); it calls a token-protected endpoint on the server. The job, its state and all secrets live on the server; GitHub holds only the token.
+- **If we stop paying for Render:** the free instance sleeps after 15 minutes without traffic, so the server's timer stops. Uncomment the hourly `schedule` in `.github/workflows/demo-activity.yml` to go back to the free variant: GitHub wakes the server, which then catches up. GitHub may drop some scheduled runs (#56), but each wake catches up on missed hours.
 - The rolling window never takes an account below its tier's minimum, so a long outage can't empty profiles.
 - Exact timing, steps and numbers: [activity-job.md](activity-job.md).
 
@@ -67,7 +69,7 @@ How it works in detail: [seed.md](seed.md) (the three seed scripts) and [activit
 - Arrives ready-made: follows 40 personas, mostly creators (so the feed is full); 15–30 personas follow back; 2–3 posts dated over the past weeks, from the 31 `visitor-posts` photos (a source library: each post gets its own Cloudinary copy), each already with 5–10 likes and 0–1 comments.
 - First 10 minutes after creation: 1–5 more likes and 0–2 comments across the starter posts, and 1–3 new followers, spaced out one at a time, so there's live activity (and notifications, once they exist) without spamming.
 - Starts with an avatar picked at random from a pool of 20 faceless photos (`demo-users/visitor-avatars/`); visitors may share one.
-- Removed after 24h with everything they created (#17): posts, comments, likes, follows, stories and their Cloudinary images. The hourly activity job does it, so a visitor can last up to an hour longer, or more while the server sleeps. The visitor is told this in a dismissible strip above the header on every page ([pages/demo-entry.md](../pages/demo-entry.md)). Otherwise the account behaves like any normal user's.
+- Removed after 24h with everything they created (#17): posts, comments, likes, follows, stories and their Cloudinary images. The activity job does it on every run (every 15 minutes), so a visitor can last up to about 15 minutes longer. The visitor is told this in a dismissible strip above the header on every page ([pages/demo-entry.md](../pages/demo-entry.md)). Otherwise the account behaves like any normal user's.
 - Invisible to every other person (real users and other visitors): never in search, Popular or suggestions, and left out of other accounts' follower and following lists. A direct link to a visitor's profile or post shows anyone else the normal 404 page. Personas can still follow, like and comment on a visitor; that only shows on the visitor's side.
 - Counts follow the same rule: each viewer sees follower / following counts without other visitors but including themselves, so a visitor following a persona sees its count go up while everyone else's stays the same. The same goes for a visitor's post likes, comments (and their replies and comment likes), likes lists, comment counts and story viewers on other accounts' content.
 - Reason: visitors need no account, so anyone could post anything; hiding keeps it from every other viewer. Real sign-ups stay visible like any user; new sign-ups and their posts are checked by hand in the database.
@@ -81,7 +83,7 @@ How it works in detail: [seed.md](seed.md) (the three seed scripts) and [activit
 
 - Applies to demo visitors and to people who sign up normally.
 - Personas follow normal sign-ups too: 1–3 in the first 10 minutes after sign-up, then about 1 a day for their first week (hourly job), so a new user reaches 5–10 followers.
-- When they post, 25–35% of their current followers (at least 3) like it and 1–3 personas comment within the first 10 minutes, mostly from their followers. After that, 1–5 more likes and 0–2 comments over the next 2 days, stored as scheduled events and applied by the hourly job (so they arrive in hourly batches).
+- When they post, 25–35% of their current followers (at least 3) like it and 1–3 personas comment within the first 10 minutes, mostly from their followers. After that, 1–5 more likes and 0–2 comments over the next 2 days, stored as scheduled events and applied by the activity job (so they arrive within about 15 minutes of their planned time).
 - Comments on visitors' posts come from a generic comment bank, since the photo's content is unknown.
 - Triggered by the server when the post is created (the server is awake while the visitor is active), with delayed reactions in-process. A restart drops pending reactions; acceptable.
 
