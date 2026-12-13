@@ -1,5 +1,7 @@
 export const MOBILE_MEDIA_QUERY = '(max-width: 599px)';
 
+export const TABLET_AND_UP_MEDIA_QUERY = '(min-width: 600px)';
+
 export const DESKTOP_MEDIA_QUERY = '(min-width: 1280px)';
 
 export const HEADER_HEIGHT_CSS_VARIABLE = '--header-height';

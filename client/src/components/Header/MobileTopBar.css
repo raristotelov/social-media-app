@@ -72,10 +72,33 @@
 	left: 17px;
 }
 
-/* While searching the bar grows to hold the results list beneath the field. */
-.mobile-top-bar-searching {
-	max-height: 100vh;
-	overflow-y: auto;
+@media (max-width: 599px) {
+	.mobile-top-bar-searching {
+		position: fixed;
+		top: var(--visible-area-top, 0px);
+		bottom: var(--tab-bar-height);
+
+		overflow-y: auto;
+		overscroll-behavior: contain;
+
+		border-bottom: none;
+		background-color: var(--background-page);
+	}
+
+	.mobile-top-bar-searching[data-keyboard-open='true'] {
+		bottom: 0;
+		padding-bottom: var(--hidden-below-visible-area);
+	}
+
+	.mobile-top-bar-searching .mobile-top-bar-row {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		flex-shrink: 0;
+
+		border-bottom: 1px solid var(--border-divider);
+		background-color: var(--background-surface);
+	}
 }
 
 .mobile-search-field {
@@ -90,7 +113,7 @@
 	background-color: var(--background-surface);
 
 	font-family: 'Mada';
-	font-size: 15px;
+	font-size: 16px;
 	color: var(--text-primary);
 }
 
