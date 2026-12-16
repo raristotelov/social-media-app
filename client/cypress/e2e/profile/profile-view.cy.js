@@ -1,5 +1,20 @@
 import { buildTestUser } from '../../support/testUser';
-import { createUserViaApi, loginViaApi, visitAsUser, userIdFromSession } from '../../support/api';
+import { createUserViaApi, loginViaApi, updateProfileViaApi, visitAsUser, userIdFromSession } from '../../support/api';
+
+const SHORT_BIO = 'Short bio';
+const LONG_BIO = 'Long bio text '.repeat(10).trim();
+
+const HEADER_VIEWPORTS = [
+	{ name: 'desktop', width: 1440, height: 900 },
+	{ name: 'tablet', width: 768, height: 1024 },
+];
+
+const getTopOffset = (selector) => cy.get(selector).then(($element) => $element[0].getBoundingClientRect().top);
+
+const getHeaderOffsets = () =>
+	getTopOffset('.profile-header .username').then((username) =>
+		getTopOffset('.profile-action').then((action) => getTopOffset('.followers-data-wrapper').then((stats) => ({ username, action, stats }))),
+	);
 
 describe('profile view', () => {
 	const user = buildTestUser();
@@ -59,5 +74,26 @@ describe('profile view', () => {
 		cy.get('.mobile-top-bar').should('be.visible');
 		cy.get('.tab-bar').should('be.visible');
 		cy.get('.header-wrapper').should('not.be.visible');
+	});
+
+	HEADER_VIEWPORTS.forEach(({ name, width, height }) => {
+		it(`keeps the username, action and stats in place whatever the bio length on ${name}`, () => {
+			cy.viewport(width, height);
+
+			updateProfileViaApi(session, userIdFromSession(session), { bio: '' });
+			visitAsUser(ownProfilePath, session);
+			cy.get('.profile-header').should('be.visible');
+			cy.get('.profile-header .bio').should('not.exist');
+
+			getHeaderOffsets().then((offsetsWithoutBio) => {
+				[SHORT_BIO, LONG_BIO].forEach((bio) => {
+					updateProfileViaApi(session, userIdFromSession(session), { bio });
+					visitAsUser(ownProfilePath, session);
+					cy.contains('.profile-header .bio', bio).should('be.visible');
+
+					getHeaderOffsets().should('deep.equal', offsetsWithoutBio);
+				});
+			});
+		});
 	});
 });
