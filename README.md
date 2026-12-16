@@ -8,7 +8,7 @@ A photo-sharing social app where you post photos, follow people, share 24-hour s
 
 > The accounts and activity on the demo are simulated. Demo accounts are deleted after 24 hours, together with everything they created.
 
-![ShareSnap feed](docs/screenshots/feed.png)
+![ShareSnap on a tablet, laptop and phone: the Popular page, the feed and a story](docs/screenshots/hero.png)
 
 ## Features
 
